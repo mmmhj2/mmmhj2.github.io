@@ -340,10 +340,12 @@ void thread_2() {
     b.store(true, std::memory_order::release);
 }
 void thread_3() {
-    assert(a.load(std::memory_order::acquire) && !b.load(std::memory_order::acquire));
+    while(!a.load(std::memory_order::acquire));
+    assert(!b.load(std::memory_order::acquire));
 }
 void thread_4() {
-    assert(!a.load(std::memory_order::acquire) && b.load(std::memory_order::acquire));
+    while(!b.load(std::memory_order::acquire));
+    assert(!a.load(std::memory_order::acquire));
 }
 ```
 
