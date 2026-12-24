@@ -29,7 +29,7 @@ T' = \begin{pmatrix} 1 & 1 & 1 \end{pmatrix}.
 $$
 
 这个映射很好的捕获了递推关系，但是却丢失了信息，因为映射的陪域的维数小于域的维数。
-为了寻找能保持所有信息的映射，我们需要寻找陪域和域的维数相等的映射，即寻找一个自同构，这样这个映射的矩阵一定是方阵。
+为了寻找能保持所有信息的映射，我们需要寻找陪域和域的维数相等的映射，即寻找一个自同态，这样这个映射的矩阵一定是方阵。
 不难想到，我们可以使用下面的映射：
 $$
 \begin{array}{cccc}
@@ -42,7 +42,7 @@ $$
 T = \begin{pmatrix} 1 & 1 & 1 \\ 1 & 0 & 0 \\ 0 & 1 & 0\end{pmatrix}.
 $$
 
-由于这个映射是自同构，我们可以用它来生成三斐波那契数列中的任意项，有：
+由于这个映射是自同态，我们可以用它来生成三斐波那契数列中的任意项，有：
 $$
 \begin{aligned}
 a_n &= \mathrm{Proj}_3 \circ (a_{n+2}, a_{n+1}, a_n) \\
@@ -75,7 +75,7 @@ $$
 $$
 \chi_T(\lambda) = \det(T - \lambda I) = \lambda^3 - \lambda^2 - \lambda - 1.
 $$
-这个特征多项式有一个实根和两个复根：
+借助 CAS，我们发现这个特征多项式有一个实根和两个复根：
 $$
 \begin{aligned}
 \lambda_1 &= \frac{1 + \sqrt[3]{19 + 3 \sqrt{33}} + \sqrt[3]{19 - 3\sqrt{33}}}{3} \approx 1.839 \\
@@ -141,7 +141,7 @@ V^T \begin{pmatrix} c_1 \\ c_2 \\ c_3 \end{pmatrix} = \begin{pmatrix} 0 \\ 0 \\ 
 $$
 形如 $V$ 的矩阵称作范德蒙德矩阵（Vandermonde matrix），对这种矩阵来说，只要每一行各不相同，那么这个矩阵就是可逆的，因此我们计算
 $$
-\begin{pmatrix} c_1 \\ c_2 \\ c_3 \end{pmatrix} = {V^{-1}}^T \begin{pmatrix} 0 \\ 0 \\ 1 \end{pmatrix}.
+\begin{pmatrix} c_1 \\ c_2 \\ c_3 \end{pmatrix} = {\left(V^{T}\right)}^{-1} \begin{pmatrix} 0 \\ 0 \\ 1 \end{pmatrix}.
 $$
 
 由于我们将数列平移了一位，右侧的列向量中只有一个非零的值，因此我们实际上只需要计算 ${V^{-1}}^T$ 的最后一列，即 $V^{-1}$ 的最后一行即可。
@@ -155,7 +155,7 @@ $$
 L_j(x) = \sum_{i = 0}^n L_{i,j} x^i = \frac{p(x)}{(x - \lambda_j) p'(\lambda_j)}, \; p(x) = \prod_{i=0}^n (x - \lambda_i) = \chi_T(x).
 $$
 我们只需要最后一行，即该多项式的最高次项的系数。
-注意到多项式 $L\_j$ 分子上的多项式是首一多项式，有
+注意到多项式 $L\_j$ 分子上的多项式是首一多项式，因此系数只由分母决定，有
 $$
 c_i = L_{n,(i-1)} = \frac{1}{p'(\lambda_i)}.
 $$
@@ -187,7 +187,7 @@ $$
 此外，计算式中也不存在两个相差极大的数相减导致的灾难性抵消，因此误差应该主要来自计算高次幂和除法。
 
 对双精度浮点，记单位舍入误差为 $u=2^{-53}$。
-即使不按快速幂所需的 $O(\log n)$ 次乘法估计，而保守地按 $n$ 次乘法计算，高次幂积累的相对误差也只有 $\mathcal{O}(n\cdot u)$。
+即使不按快速幂所需的 $\mathcal{O}(\log n)$ 次乘法估计，而保守地按 $n$ 次乘法计算，高次幂积累的相对误差也只有 $\mathcal{O}(n\cdot u)$。
 若 `pow` 等库函数保持通常的若干 ulp 精度，那么特征根、分母和复数项的计算也只是额外增加一个不大的常数因子。
 32 位有符号整数能表示的最后一项是 $a_{37}=2\,082\,876\,103$，下一项 $a_{38}=3\,831\,006\,429$ 已经溢出。
 计算 $a_{37}$ 时，代入平移后的通项有 $n=38$，仅上述幂运算造成的绝对误差量级也约为
@@ -203,8 +203,7 @@ $$
 ```cpp
 // For some reason std::pow for std::complex is not constexpr, and we need our own implementation.
 template <typename T>
-constexpr std::complex<T> constexpr_pow_int(std::complex<T> base, int exp) {
-    static_assert(exp >= 0);
+constexpr auto constexpr_pow_int(std::complex<T> base, int exp) : pre(exp >= 0) {
     std::complex<T> result{T{1}, T{0}};
     while (exp > 0) {
         if (exp & 1) { result *= base; }
@@ -237,7 +236,7 @@ template<> struct TribonacciContainer<2> { static constexpr int32_t val = 1; };
 template <std::size_t N>
 constexpr auto make_tribonacci_table() {
     return []<std::size_t... Is>(std::index_sequence<Is...>) {
-        return std::array{ TribonacciContainer<Is>::value... }; // CTAD deduces type & size
+        return std::array{ TribonacciContainer<Is>::value... };
     }(std::make_index_sequence<N>{});
 }
 constexpr auto tribonacci_table = make_tribonacci_table<38>();
