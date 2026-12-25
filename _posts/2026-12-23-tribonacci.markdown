@@ -3,9 +3,11 @@ title: "计算三斐波那契数列的通项公式"
 categories: ["代数"]
 ---
 
-本文中我们将利用矩阵对角化计算三斐波那契数列的通项公式。
+本文中我们将利用矩阵对角化计算三斐波那契数列的通项公式，并给出用浮点数的实现。
 
-## 对角化的引入
+## 计算通项
+
+### 对角化的引入
 
 三斐波那契数列（Tribonacci sequence）是指满足如下线性递推关系的数列：
 $$
@@ -69,12 +71,13 @@ D = \mathrm{diag}(\lambda_1, \lambda_2, \lambda_3) \implies D^n = \mathrm{diag}(
 $$
 因此，我们寻求将$T$对角化。
 
-## 计算对角矩阵
+### 计算对角矩阵
 
 为将 $T$ 对角化，我们首先计算其特征多项式：
 $$
-\chi_T(\lambda) = \det(T - \lambda I) = \lambda^3 - \lambda^2 - \lambda - 1.
+\chi_T(\lambda) = \det(\lambda I - T) = \lambda^3 - \lambda^2 - \lambda - 1.
 $$
+注意这里我们选择使用 $\det (\lambda I - T)$ 这一定义，这样可以保证特征多项式是首一多项式，方面后面的计算。
 借助 CAS，我们发现这个特征多项式有一个实根和两个复根：
 $$
 \begin{aligned}
@@ -88,8 +91,9 @@ $$
 $$
 D = \begin{pmatrix} \lambda_1 & 0 & 0 \\ 0 & \lambda_2 & 0 \\ 0 & 0 & \lambda_3 \end{pmatrix}.
 $$
+如果一个线性递推数列的矩阵形式无法对角化，我们可以寻求将其写为若尔当标准型。
 
-## 计算通项
+### 计算通项
 
 为了从对角矩阵得到通项，我们可以从上文的对角化公式出发，尝试计算转移矩阵$P$。
 但是由于特征值非常复杂，这个计算是不太可行的。
@@ -169,7 +173,23 @@ b_n &= \frac{\lambda_1^n}{3 \lambda_1^2 - 2\lambda_1 - 1} + \frac{\lambda_2^n}{3
 $$
 而将该数列平移一位即可得到原数列的通项。
 
-## 数值精度
+更一般地，我们有：
+
+对任何线性递推数列，若其递推矩阵 $T \in \mathcal{M}_n$ 具有 $n$ 个不同的特征值$\lambda\_1, \dots, \lambda\_n \in \mathbb C$，并且其初始条件为
+$$a_0 = a_1 = \cdots = a_{n-2} = 0, \; a_{n-1} = 1,$$
+则其通项为：
+$$a_k = \sum_{i=1}^n \frac{\lambda_i^k}{\chi_T'(\lambda_i)},$$
+其中$\chi_T$是矩阵的首一特征多项式。
+{: .proposition}
+
+如果读者了解数列生成函数相关知识，那么不难发现在这个特殊情况下生成函数的分母就是特征多项式，而上述计算方法其实就是分母多项式的因式分解。
+
+对有相同特征值的情况下，若递推矩阵仍可对角化，那么仍可使用类似的方法；而若递推矩阵无法再对角化，则需要计算若尔当标准型的高次幂。
+这个算法又与生成函数的部分因式分解比较相似。
+
+## 浮点运算
+
+### 数值精度
 
 现在，最后的问题是我们能利用浮点数精确计算到数列的第多少项；特别地，我们能否用浮点数（`f32` 和 `f64`）精确计算能被 32 位整型表示的所有项。
 为了回答这个问题，我们需要给出浮点误差的保守估计。
@@ -179,31 +199,86 @@ $$
 事实上，$a_{30}=29\,249\,425$ 已经是一个无法由 `f32` 精确表示的奇数。
 
 现在我们来讨论双精度浮点的误差问题。
+对双精度浮点，我们记单位舍入误差为 $u=2^{-53}$，并假设浮点运算采用舍入到最近模式，且计算过程中没有上溢或下溢。
 对于上面的两个特征根，注意到：
 $$
 \vert \lambda_1 \vert > 1, \; \vert \lambda_2 \vert = \vert \lambda_3 \vert \approx 0.74 < 1,
 $$
 在 $n$ 比较大的时候，通项基本由实数根主导，因此我们可以认为误差的主要来源是 $\lambda_1$ 所在的实数项。
-此外，计算式中也不存在两个相差极大的数相减导致的灾难性抵消，因此误差应该主要来自计算高次幂和除法。
+此外，计算式中也不存在两个相近的数相减导致的灾难性抵消，因此误差应该主要来自特征根的估计、计算高次幂和浮点除法。
+由于我们最后进行舍入，我们分别考虑这三项的绝对误差。
 
-对双精度浮点，记单位舍入误差为 $u=2^{-53}$。
-即使不按快速幂所需的 $\mathcal{O}(\log n)$ 次乘法估计，而保守地按 $n$ 次乘法计算，高次幂积累的相对误差也只有 $\mathcal{O}(n\cdot u)$。
-若 `pow` 等库函数保持通常的若干 ulp 精度，那么特征根、分母和复数项的计算也只是额外增加一个不大的常数因子。
+首先，我们的特征根也是通过浮点计算得到的，因此会带有固有的浮点误差，而这些误差会在计算中进一步传播。
+我们用带圆圈的符号来表示浮点计算、用 $\hat \cdot$ 来表示浮点数的估计，以区别精确的实数计算，设浮点算数计算出的实特征根为
+$$
+\hat \lambda = \lambda + \delta, \; \vert \delta \vert = \mathcal{O}(u),
+$$
+其中$\delta$是浮点误差，数量级大约和$u$相差不大，并记
+$$
+f(n; \lambda) = \frac{\lambda^n}{p'(\lambda)} = \frac{\lambda^n}{3\lambda^2 - 2\lambda - 1},
+$$
+表示实特征值对应的项，那么我们首先计算绝对误差$f(n; \hat \lambda) - f(n; \lambda)$。
+利用泰勒展开，我们知道
+$$
+\begin{aligned}
+f(n; \hat \lambda) - f(n; \lambda) &= f'(n; \lambda) \delta + \mathcal{O}(\delta^2) \\
+&\approx \left( \frac{n \lambda^{n-1}}{p'(\lambda)} - \frac{\lambda^n p''(\lambda)}{\left(p'(\lambda)\right)^2}\right) \delta \\
+&= \frac{\lambda^{n-1}}{\left(p'(\lambda)\right)^2} \left( n p'(\lambda) - \lambda p''(\lambda) \right) \delta,
+\end{aligned}
+$$
+其中求导是关于 $\lambda$ 进行的。忽略关于 $\delta$ 的高阶项，绝对误差为 $\mathcal{O}(n\lambda^n u)$，而相对误差为 $\mathcal{O}(nu)$。
+我们在误差最大的 $a_{37}$ 处估计这一项。
+此时 $n=38$，并且 $f(38;\lambda_1)\approx a_{37}$，因此
+$$
+\frac{\vert \Delta f \vert}{\vert f \vert}
+\approx \left\vert \frac{38}{\lambda_1} - \frac{p''(\lambda_1)}{p'(\lambda_1)} \right\vert \vert \delta \vert
+\approx 19.0 \vert \delta \vert.
+$$
+若取 $\vert \delta \vert \approx u$ 作为数量级估计，便得到绝对误差
+$$
+\vert \Delta f \vert \approx 19.0 u \cdot a_{37} \approx 4.4 \times 10^{-6}.
+$$
+即使根的实际计算误差是若干个 $u$，也只是将上述结果乘以相应的小常数。
+
+然后，我们来考虑浮点高次幂的误差。
+对浮点乘法，一般来说有
+$$x \otimes y = x \times y \times (1 + \delta), \; \vert \delta \vert \le u.$$
+$n$ 次乘法积累的相对误差的大小不超过 $(1+u)^n-1\approx nu$。
+即使不按快速幂所需的 $\mathcal{O}(\log n)$ 次乘法估计，而保守地按 $n$ 次乘法计算，高次幂积累的相对误差也因此只有 $\mathcal{O}(n\cdot u)$ 大小。
 32 位有符号整数能表示的最后一项是 $a_{37}=2\,082\,876\,103$，下一项 $a_{38}=3\,831\,006\,429$ 已经溢出。
 计算 $a_{37}$ 时，代入平移后的通项有 $n=38$，仅上述幂运算造成的绝对误差量级也约为
 $$
 38u\cdot a_{37}\approx 8.8\times 10^{-6}.
 $$
-即便为其余误差再留出数百倍的余量，结果仍远小于 $1/2$。
-因此 `f64` 足以完成这里的任务：计算结果经 `std::round` 后，可以精确恢复所有能用 `int32_t` 表示的项。
 
-## 示例代码
+最后，我们来检查除法，浮点除法的误差一般定为
+$$
+x \oslash y = (x/y) \cdot (1 + \delta), \; \vert \delta \vert \le u,
+$$
+因此，最后一次除法本身带来的绝对误差不超过 $u\vert x/y\vert$，在 $a_{37}$ 处的量级约为
+$$
+u \cdot a_{37} \approx 2.3 \times 10^{-7}.
+$$
+分母 $3\lambda^2-2\lambda-1$ 的求值也只包含固定几次乘法和减法，其相对误差同样为 $\mathcal{O}(u)$，不会改变上述估计的数量级。至于两个复数项，它们的模随 $n$ 增大而衰减，其计算也只贡献很小的绝对误差。
 
-我们可以用下面的代码来进行计算和验证：
+综合以上考虑，取 $\vert \delta \vert \approx u$ 时，$a_{37}$ 处上述三项的绝对误差合计约为
+$$
+4.4 \times 10^{-6} + 8.8 \times 10^{-6} + 2.3 \times 10^{-7}
+\approx 1.34 \times 10^{-5}.
+$$
+这些估计关于 $u$ 都是线性的，即便为根的计算、分母求值、复数项及其余未逐项展开的运算再留出数十至上百个 $u$ 的余量，总误差仍远小于 $1/2$。
+对于 $n\ge 3$，实根项的上述误差估计随 $n$ 增大；$n=1,2$ 又可以直接核验，因此 $a_{37}$ 确实代表了这里的最坏情形。
+综上所述，`f64` 足以完成这里的任务：计算结果经 `std::round` 后，可以精确恢复所有能用 `int32_t` 表示的项。
+
+### 示例代码
+
+让我们实际利用 Curry-Howard 同构，并用下面的代码来进行计算和验证：
 ```cpp
 // For some reason std::pow for std::complex is not constexpr, and we need our own implementation.
 template <typename T>
-constexpr auto constexpr_pow_int(std::complex<T> base, int exp) : pre(exp >= 0) {
+constexpr auto constexpr_pow_int(std::complex<T> base, int exp)
+    pre(exp >= 0)
+{
     std::complex<T> result{T{1}, T{0}};
     while (exp > 0) {
         if (exp & 1) { result *= base; }
@@ -236,7 +311,7 @@ template<> struct TribonacciContainer<2> { static constexpr int32_t val = 1; };
 template <std::size_t N>
 constexpr auto make_tribonacci_table() {
     return []<std::size_t... Is>(std::index_sequence<Is...>) {
-        return std::array{ TribonacciContainer<Is>::value... };
+        return std::array{ TribonacciContainer<Is>::val... };
     }(std::make_index_sequence<N>{});
 }
 constexpr auto tribonacci_table = make_tribonacci_table<38>();
